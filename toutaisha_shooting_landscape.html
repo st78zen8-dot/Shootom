@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>糖代謝シューティング</title>
+<style>
+  :root {
+    --bg: #1b1026;
+    --panel: rgba(255,255,255,0.14);
+    --text: #fff8ea;
+    --accent: #ffdf7e;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #gameWrap {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(255, 157, 174, 0.25), transparent 28%),
+      radial-gradient(circle at 80% 70%, rgba(255, 219, 137, 0.2), transparent 30%),
+      linear-gradient(135deg, #2c123a 0%, #7b1f3b 45%, #35103f 100%);
+  }
+
+  #screen {
+    position: relative;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    overflow: hidden;
+    border-radius: 18px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.35);
+    background: #391230;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .hud {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 4;
+    font-weight: 700;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.35);
+    font-size: clamp(12px, 1.8vw, 18px);
+  }
+
+  .pill {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 999px;
+    padding: 6px 10px;
+    backdrop-filter: blur(6px);
+  }
+
+  #shootBtn {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+    width: clamp(82px, 13vw, 132px);
+    height: clamp(82px, 13vw, 132px);
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.75);
+    background: radial-gradient(circle at 35% 30%, #fff8c6, #ffd65f 42%, #f79d36 100%);
+    color: #4b2200;
+    font-weight: 900;
+    font-size: clamp(13px, 1.8vw, 19px);
+    z-index: 5;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.25);
+    touch-action: none;
+  }
+
+  #shootBtn:active {
+    transform: scale(0.95);
+  }
+
+  #startOverlay, #endOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    background: rgba(25, 7, 30, 0.78);
+    padding: 24px;
+    box-sizing: border-box;
+  }
+
+  #endOverlay {
+    display: none;
+  }
+
+  .card {
+    width: min(680px, 88%);
+    border-radius: 24px;
+    padding: 24px;
+    box-sizing: border-box;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    backdrop-filter: blur(10px);
+    text-align: center;
+  }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(28px, 5vw, 52px);
+    letter-spacing: 0.04em;
+  }
+
+  p {
+    margin: 8px 0;
+    line-height: 1.65;
+    font-size: clamp(14px, 2vw, 19px);
+  }
+
+  .startBtn {
+    margin-top: 16px;
+    padding: 12px 30px;
+    border: none;
+    border-radius: 999px;
+    background: #ffdf7e;
+    color: #351103;
+    font-size: clamp(16px, 2.3vw, 24px);
+    font-weight: 900;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.25);
+  }
+
+  .small {
+    font-size: clamp(12px, 1.6vw, 15px);
+    opacity: 0.92;
+  }
+
+  @media (orientation: portrait) {
+    #rotateNotice {
+      display: grid;
+    }
+  }
+
+  @media (orientation: landscape) {
+    #rotateNotice {
+      display: none;
+    }
+  }
+
+  #rotateNotice {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    place-items: center;
+    text-align: center;
+    padding: 28px;
+    box-sizing: border-box;
+    background: #24102c;
+    color: white;
+  }
+
+  #rotateNotice div {
+    max-width: 360px;
+    line-height: 1.8;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+<div id="rotateNotice">
+  <div>スマホを横向きにしてください<br>16:9の横画面で遊ぶゲームです</div>
+</div>
+
+<div id="gameWrap">
+  <div id="screen">
+    <canvas id="game"></canvas>
+
+    <div class="hud">
+      <div class="pill" id="scoreText">スコア 0</div>
+      <div class="pill" id="sugarText">血糖値 100</div>
+      <div class="pill" id="timeText">残り 60秒</div>
+    </div>
+
+    <button id="shootBtn">インスリン</button>
+
+    <div id="startOverlay">
+      <div class="card">
+        <h1>糖代謝シューティング</h1>
+        <p>あなたは膵臓です。<br>流れてくるブドウ糖・果糖にインスリンを届け、細胞へ取り込ませましょう。</p>
+        <p class="small">左側を指で左右になぞる：膵臓を移動<br>右下ボタン：インスリンを出す<br>血糖値が高すぎても低すぎても失敗です。</p>
+        <button class="startBtn" id="startBtn">スタート</button>
+      </div>
+    </div>
+
+    <div id="endOverlay">
+      <div class="card">
+        <h1 id="endTitle">結果</h1>
+        <p id="endMessage"></p>
+        <button class="startBtn" id="restartBtn">もう一度</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const screen = document.getElementById("screen");
+
+  const scoreText = document.getElementById("scoreText");
+  const sugarText = document.getElementById("sugarText");
+  const timeText = document.getElementById("timeText");
+  const startOverlay = document.getElementById("startOverlay");
+  const endOverlay = document.getElementById("endOverlay");
+  const endTitle = document.getElementById("endTitle");
+  const endMessage = document.getElementById("endMessage");
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const shootBtn = document.getElementById("shootBtn");
+
+  let W = 1280;
+  let H = 720;
+  let dpr = 1;
+
+  const state = {
+    running: false,
+    gameOver: false,
+    score: 0,
+    sugar: 100,
+    timeLeft: 60,
+    lastTime: 0,
+    spawnTimer: 0,
+    graphTimer: 0,
+    graph: [],
+    insulinCooldown: 0,
+    difficulty: 1
+  };
+
+  const pancreas = {
+    x: 145,
+    y: 360,
+    r: 38,
+    targetY: 360
+  };
+
+  let sugars = [];
+  let insulins = [];
+  let cells = [];
+  let particles = [];
+
+  function resize() {
+    const rect = screen.getBoundingClientRect();
+    dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = rect.width;
+    H = rect.height;
+
+    pancreas.x = W * 0.12;
+    cells = [
+      { x: W * 0.78, y: H * 0.25, r: H * 0.075 },
+      { x: W * 0.86, y: H * 0.50, r: H * 0.085 },
+      { x: W * 0.76, y: H * 0.75, r: H * 0.072 }
+    ];
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+
+  function reset() {
+    state.running = true;
+    state.gameOver = false;
+    state.score = 0;
+    state.sugar = 100;
+    state.timeLeft = 60;
+    state.lastTime = performance.now();
+    state.spawnTimer = 0;
+    state.graphTimer = 0;
+    state.graph = Array.from({ length: 60 }, () => 100);
+    state.insulinCooldown = 0;
+    state.difficulty = 1;
+    pancreas.targetY = H / 2;
+    pancreas.y = H / 2;
+    sugars = [];
+    insulins = [];
+    particles = [];
+    startOverlay.style.display = "none";
+    endOverlay.style.display = "none";
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener("click", reset);
+  restartBtn.addEventListener("click", reset);
+
+  function getCanvasPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+  }
+
+  function handleMove(e) {
+    if (!state.running) return;
+    const p = getCanvasPoint(e);
+    if (p.x < W * 0.68) {
+      pancreas.targetY = Math.max(H * 0.13, Math.min(H * 0.87, p.y));
+      e.preventDefault();
+    }
+  }
+
+  canvas.addEventListener("touchstart", handleMove, { passive: false });
+  canvas.addEventListener("touchmove", handleMove, { passive: false });
+  canvas.addEventListener("mousemove", handleMove);
+
+  function shoot() {
+    if (!state.running || state.insulinCooldown > 0) return;
+
+    insulins.push({
+      x: pancreas.x + pancreas.r * 0.8,
+      y: pancreas.y,
+      vx: W * 0.72,
+      r: H * 0.018,
+      life: 1.8
+    });
+
+    state.insulinCooldown = 0.18;
+    state.sugar = Math.max(55, state.sugar - 2.0);
+    burst(pancreas.x + 24, pancreas.y, "#ffdf7e", 8);
+  }
+
+  shootBtn.addEventListener("touchstart", e => {
+    e.preventDefault();
+    shoot();
+  }, { passive: false });
+  shootBtn.addEventListener("mousedown", shoot);
+
+  function spawnSugar() {
+    const isGlucose = Math.random() > 0.42;
+    const lane = Math.random();
+    sugars.push({
+      x: W + 45,
+      y: H * (0.16 + lane * 0.68),
+      vx: -W * (0.13 + Math.random() * 0.06 + state.difficulty * 0.012),
+      r: H * (isGlucose ? 0.034 : 0.031),
+      type: isGlucose ? "ブドウ糖" : "果糖",
+      color: isGlucose ? "#ffe36d" : "#ff93c8",
+      value: isGlucose ? 9 : 12,
+      wobble: Math.random() * Math.PI * 2,
+      caught: false
+    });
+  }
+
+  function burst(x, y, color, n = 14) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 40 + Math.random() * 130;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: 0.55 + Math.random() * 0.35,
+        maxLife: 0.9,
+        color
+      });
+    }
+  }
+
+  function update(dt) {
+    state.timeLeft -= dt;
+    state.insulinCooldown = Math.max(0, state.insulinCooldown - dt);
+    state.difficulty = 1 + (60 - state.timeLeft) / 45;
+
+    pancreas.y += (pancreas.targetY - pancreas.y) * Math.min(1, dt * 12);
+
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnSugar();
+      state.spawnTimer = Math.max(0.42, 1.05 - state.difficulty * 0.12 - Math.random() * 0.28);
+    }
+
+    state.graphTimer -= dt;
+    if (state.graphTimer <= 0) {
+      state.graph.push(state.sugar);
+      if (state.graph.length > 88) state.graph.shift();
+      state.graphTimer = 0.35;
+    }
+
+    for (const s of sugars) {
+      s.x += s.vx * dt;
+      s.wobble += dt * 4;
+      s.y += Math.sin(s.wobble) * 0.35;
+    }
+
+    for (const b of insulins) {
+      b.x += b.vx * dt;
+      b.life -= dt;
+    }
+
+    for (const p of particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= dt;
+    }
+
+    for (const b of insulins) {
+      for (const s of sugars) {
+        if (s.caught) continue;
+        const dx = b.x - s.x;
+        const dy = b.y - s.y;
+        const rr = b.r + s.r;
+        if (dx * dx + dy * dy < rr * rr) {
+          s.caught = true;
+          b.life = 0;
+          state.score += s.type === "ブドウ糖" ? 10 : 13;
+          state.sugar = Math.max(70, state.sugar - s.value * 0.72);
+          burst(s.x, s.y, s.color, 18);
+
+          const nearest = cells.reduce((a, c) => {
+            const da = Math.hypot(a.x - s.x, a.y - s.y);
+            const dc = Math.hypot(c.x - s.x, c.y - s.y);
+            return dc < da ? c : a;
+          }, cells[0]);
+
+          particles.push({
+            x: s.x, y: s.y,
+            vx: (nearest.x - s.x) * 2.4,
+            vy: (nearest.y - s.y) * 2.4,
+            life: 0.5,
+            maxLife: 0.5,
+            color: "#d8ff9f",
+            intoCell: true,
+            label: "細胞へ"
+          });
+        }
+      }
+    }
+
+    for (const s of sugars) {
+      if (!s.caught && s.x < -50) {
+        s.caught = true;
+        state.sugar += s.value;
+        burst(30, s.y, "#ff6262", 10);
+      }
+    }
+
+    sugars = sugars.filter(s => !s.caught && s.x > -80);
+    insulins = insulins.filter(b => b.life > 0 && b.x < W + 60);
+    particles = particles.filter(p => p.life > 0);
+
+    if (state.sugar >= 185) finish(false, "高血糖です。インスリンが少なく、糖が血管内に残りすぎました。");
+    if (state.sugar <= 58) finish(false, "低血糖です。インスリンを出しすぎました。");
+    if (state.timeLeft <= 0) {
+      if (state.sugar >= 80 && state.sugar <= 140) {
+        finish(true, "血糖値を安定範囲に保てました。膵臓として見事なコントロールです。");
+      } else {
+        finish(false, "60秒終了。血糖値を80〜140付近に保てるとクリアです。");
+      }
+    }
+
+    scoreText.textContent = `スコア ${state.score}`;
+    sugarText.textContent = `血糖値 ${Math.round(state.sugar)}`;
+    timeText.textContent = `残り ${Math.max(0, Math.ceil(state.timeLeft))}秒`;
+  }
+
+  function finish(clear, msg) {
+    if (state.gameOver) return;
+    state.running = false;
+    state.gameOver = true;
+    endTitle.textContent = clear ? "ゲームクリア" : "ゲームオーバー";
+    endMessage.innerHTML = `${msg}<br>スコア：${state.score}<br>最終血糖値：${Math.round(state.sugar)}`;
+    endOverlay.style.display = "grid";
+  }
+
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#4d1438");
+    g.addColorStop(0.5, "#9a2347");
+    g.addColorStop(1, "#4a163a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.globalAlpha = 0.23;
+    for (let y = H * 0.15; y <= H * 0.85; y += H * 0.12) {
+      ctx.beginPath();
+      for (let x = -40; x <= W + 40; x += 24) {
+        const wave = Math.sin(x * 0.012 + performance.now() * 0.001) * 14;
+        if (x === -40) ctx.moveTo(x, y + wave);
+        else ctx.lineTo(x, y + wave);
+      }
+      ctx.strokeStyle = "#ffd0d6";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    for (const c of cells) drawCell(c);
+  }
+
+  function drawCell(c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.fillStyle = "rgba(194, 255, 151, 0.35)";
+    ctx.beginPath();
+    ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(235, 255, 214, 0.85)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.beginPath();
+    ctx.arc(-c.r * 0.25, -c.r * 0.22, c.r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#f4ffe8";
+    ctx.font = `700 ${Math.max(12, c.r * 0.28)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("細胞", 0, c.r * 0.1);
+    ctx.restore();
+  }
+
+  function drawPancreas() {
+    ctx.save();
+    ctx.translate(pancreas.x, pancreas.y);
+
+    ctx.fillStyle = "#ffb36f";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pancreas.r * 1.18, pancreas.r * 0.78, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffc987";
+    ctx.beginPath();
+    ctx.ellipse(-pancreas.r * 0.35, -pancreas.r * 0.1, pancreas.r * 0.65, pancreas.r * 0.48, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fff2dd";
+    ctx.beginPath();
+    ctx.arc(-pancreas.r * 0.24, -pancreas.r * 0.12, pancreas.r * 0.09, 0, Math.PI * 2);
+    ctx.arc(pancreas.r * 0.26, -pancreas.r * 0.12, pancreas.r * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#5d2b1d";
+    ctx.beginPath();
+    ctx.arc(-pancreas.r * 0.24, -pancreas.r * 0.12, pancreas.r * 0.045, 0, Math.PI * 2);
+    ctx.arc(pancreas.r * 0.26, -pancreas.r * 0.12, pancreas.r * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#6c3524";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, pancreas.r * 0.05, pancreas.r * 0.25, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.font = `700 ${Math.max(13, H * 0.025)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("膵臓", 0, pancreas.r * 1.22);
+    ctx.restore();
+  }
+
+  function drawSugar(s) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.fillStyle = s.color;
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 3;
+
+    if (s.type === "ブドウ糖") {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 6 + i * Math.PI / 3;
+        const x = Math.cos(a) * s.r;
+        const y = Math.sin(a) * s.r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#4f2b00";
+    ctx.font = `800 ${Math.max(11, s.r * 0.44)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(s.type, 0, s.r * 1.65);
+    ctx.restore();
+  }
+
+  function drawInsulin(b) {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.fillStyle = "#ffe788";
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#6c4100";
+    ctx.font = `900 ${Math.max(10, b.r * 0.9)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("I", 0, 1);
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.intoCell ? H * 0.017 : H * 0.009, 0, Math.PI * 2);
+      ctx.fill();
+      if (p.label) {
+        ctx.font = `700 ${Math.max(11, H * 0.023)}px sans-serif`;
+        ctx.fillText(p.label, p.x + 12, p.y - 10);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawGraph() {
+    const gw = W * 0.24;
+    const gh = H * 0.16;
+    const gx = W - gw - 14;
+    const gy = 48;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.13)";
+    roundRect(gx, gy, gw, gh, 14);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.23)";
+    ctx.lineWidth = 1;
+
+    const yHigh = gy + gh * (1 - (140 - 50) / 150);
+    const yLow = gy + gh * (1 - (80 - 50) / 150);
+
+    ctx.fillStyle = "rgba(175,255,145,0.15)";
+    ctx.fillRect(gx + 8, yHigh, gw - 16, yLow - yHigh);
+
+    ctx.beginPath();
+    for (let i = 0; i < state.graph.length; i++) {
+      const v = Math.max(50, Math.min(200, state.graph[i]));
+      const x = gx + 8 + (i / Math.max(1, state.graph.length - 1)) * (gw - 16);
+      const y = gy + gh - ((v - 50) / 150) * gh;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#ffed87";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff8ea";
+    ctx.font = `700 ${Math.max(10, H * 0.019)}px sans-serif`;
+    ctx.fillText("血糖値グラフ", gx + 12, gy + 20);
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawGuide() {
+    if (state.running) return;
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.font = `700 ${Math.max(14, H * 0.026)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("左側をなぞって膵臓を上下に操作", W * 0.32, H * 0.9);
+    ctx.restore();
+  }
+
+  function render() {
+    drawBackground();
+
+    for (const s of sugars) drawSugar(s);
+    for (const b of insulins) drawInsulin(b);
+    drawParticles();
+    drawPancreas();
+    drawGraph();
+    drawGuide();
+
+    if (state.sugar > 150 || state.sugar < 70) {
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = state.sugar > 150 ? "#ff3333" : "#78b7ff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  function loop(now) {
+    if (!state.running) {
+      render();
+      return;
+    }
+
+    const dt = Math.min(0.033, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+    update(dt);
+    render();
+
+    if (state.running) requestAnimationFrame(loop);
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
